@@ -1,0 +1,1059 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>বংশ তালিকা · Family Tree</title>
+<style>
+:root {
+    --bg: #faf8f4;
+    --card: #fff;
+    --text: #2b2b2b;
+    --line: #b9b2a6;
+    --accent: #2563eb;
+    --self: #bfdbfe;
+    --up: #fde68a;
+    --down: #bbf7d0;
+    --gap: 20px;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Noto Sans Bengali", "Hind Siliguri", "Nirmala UI", Arial, sans-serif;
+}
+button, input { font: inherit; color: inherit; }
+
+/* Toolbar */
+.toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    padding: 10px 16px;
+    background: var(--card);
+    border-bottom: 1px solid #e5e0d6;
+}
+.toolbar h1 { font-size: 18px; margin: 0 auto 0 0; }
+.toolbar input, .toolbar button {
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--card);
+    padding: 6px 10px;
+    font-size: 14px;
+}
+.toolbar button { cursor: pointer; }
+.toolbar input { width: 200px; max-width: 100%; }
+#status { font-size: 13px; min-width: 70px; }
+
+.files { padding-top: 6px; padding-bottom: 6px; }
+#message { font-size: 13px; }
+.toolbar button:disabled { opacity: .5; cursor: default; }
+@media (max-width: 700px) {
+    .toolbar { flex-wrap: nowrap; overflow-x: auto; }
+    .toolbar > * { flex: none; white-space: nowrap; }
+}
+
+/* Scrollable, draggable area */
+.viewport { flex: 1; overflow: auto; cursor: grab; }
+.viewport.dragging { cursor: grabbing; user-select: none; }
+.tree { width: max-content; margin: 0 auto; padding: 32px; }
+
+/* Tree layout */
+.tree ul { display: flex; justify-content: center; margin: 0; padding: var(--gap) 0 0; position: relative; }
+.tree > ul { padding-top: 0; }
+.tree li { display: flex; flex-direction: column; align-items: center; list-style: none; position: relative; padding: var(--gap) 6px 0; }
+.tree > ul > li { padding-top: 0; }
+
+/* Connector lines */
+.tree li::before, .tree li::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 50%;
+    width: 50%;
+    height: var(--gap);
+    border-top: 1px solid var(--line);
+}
+.tree li::after { right: auto; left: 50%; border-left: 1px solid var(--line); }
+.tree li:first-child::before, .tree li:last-child::after { border: 0; }
+.tree li:last-child::before { border-right: 1px solid var(--line); border-radius: 0 6px 0 0; }
+.tree li:first-child::after { border-radius: 6px 0 0 0; }
+.tree li:only-child::after { border-top: 0; border-left: 1px solid var(--line); border-radius: 0; }
+.tree li:only-child::before { display: none; }
+.tree > ul > li::after { display: none; }
+.tree ul ul::before { content: "";position: absolute; top: 0; left: 50%; height: var(--gap); border-left: 1px solid var(--line); }
+
+/* Person cards */
+.card { position: relative; z-index: 1; display: inline-block; }
+.person {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--card);
+    padding: 7px 12px;
+    font-size: 13px;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color .2s, border-color .2s;
+}
+.person:hover, .person:focus-visible { border-color: var(--accent); }
+.person.up { background: var(--up); }
+.person.down { background: var(--down); }
+.person.self { background: var(--self); border-color: var(--accent); }
+.person.match { outline: 2px solid #f97316; }
+.own { font-weight: 700; color: #000; }
+.spouse, .key b + span { color: #9d174d; }
+.key { font-size: 13px; }
+.person.current { outline: 4px solid #ea580c; }
+
+/* Collapse button */
+.toggle {
+    position: absolute;
+    left: 50%;
+    bottom: -9px;
+    transform: translateX(-50%);
+    z-index: 1;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 4px;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    background: var(--card);
+    font-size: 11px;
+    line-height: 15px;
+    cursor: pointer;
+}
+li.collapsed > ul { display: none; }
+
+/* List view (easier on phones) */
+.list .tree { margin: 0; padding: 16px; }
+.list .tree ul { display: block; padding: 0 0 0 22px; }
+.list .tree > ul { padding: 0; }
+.list .tree li { display: block; padding: 6px 0 0; }
+.list .tree li::before, .list .tree li::after, .list .tree ul ul::before { display: none; }
+.list .tree ul ul { border-left: 1px solid var(--line); margin-left: 12px; }
+.list .toggle { left: auto; right: -24px; bottom: 50%; transform: translateY(50%); }
+
+/* Editor panel */
+[hidden] { display: none !important; }
+.editor { background: var(--card); border-top: 2px solid var(--accent); padding: 10px 16px; max-height: 45%; overflow: auto; }
+.editor p { margin: 0; font-size: 14px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; }
+.row label { font-size: 13px; min-width: 100px; }
+.row input { flex: 1; min-width: 180px; max-width: 360px; }
+.editor input, .editor button { border: 1px solid var(--line); border-radius: 6px; background: var(--card); padding: 6px 10px; font-size: 14px; }
+.editor button { cursor: pointer; }
+#edit[aria-pressed="true"] { background: var(--self); }
+
+/* Printing: the whole tree on one A3 landscape page */
+#sheet { display: none; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+@page { size: A3 landscape; margin: 8mm; }
+@media print {
+    html, body { display: block; height: auto; background: #fff; }
+    .toolbar, .viewport, .editor { display: none !important; }
+    #sheet { display: block; }
+    #sheet svg { display: block; width: 404mm; height: 279mm; }
+}
+</style>
+</head>
+<body>
+
+<header class="toolbar">
+    <h1>বংশ তালিকা</h1>
+    <input id="search" type="search" placeholder="নাম খুঁজুন / Search" aria-label="Search by name">
+    <span class="key"><b>বংশধর</b> · <span>ও স্বামী/স্ত্রী</span></span>
+    <span id="status" aria-live="polite"></span>
+    <button type="button" id="zoom-out" aria-label="Zoom out">−</button>
+    <button type="button" id="zoom-reset" title="Reset zoom">100%</button>
+    <button type="button" id="zoom-in" aria-label="Zoom in">+</button>
+    <button type="button" id="fit">Fit width</button>
+    <button type="button" id="expand">Expand all</button>
+    <button type="button" id="view">List view</button>
+    <button type="button" id="print">Print A3</button>
+    <button type="button" id="print-leaf">🌳 Print leaf tree</button>
+    <button type="button" id="edit" aria-pressed="false">✎ Edit names</button>
+    <button type="button" id="undo" hidden>↶ Undo</button>
+    <button type="button" id="save" hidden>💾 Download web page</button>
+</header>
+
+<nav class="toolbar files" aria-label="Backup and download">
+    <button type="button" id="backup">⬇ Download backup</button>
+    <button type="button" id="restore">⬆ Open backup</button>
+    <input type="file" id="restore-file" accept=".json,application/json" hidden>
+    <button type="button" id="pdf-chart">📄 PDF: Family tree</button>
+    <button type="button" id="pdf-leaf">🌳 PDF: Leaf tree</button>
+    <button type="button" id="clear">🗑 Clear all</button>
+    <button type="button" id="original">↺ Show original</button>
+    <span id="message" role="status">This is a made-up example family.</span>
+</nav>
+
+<main class="viewport" id="viewport">
+    <div class="tree" id="tree"></div>
+</main>
+
+<form class="editor" id="editor" hidden>
+    <p id="hint">Click any name in the tree to edit it.</p>
+    <div id="fields" hidden>
+        <div class="row">
+            <label for="name">Descendant</label>
+            <input id="name" autocomplete="off">
+        </div>
+        <div class="row">
+            <label for="spouse">Spouse</label>
+            <input id="spouse" autocomplete="off" placeholder="Leave empty if none">
+            <button type="submit">Save name</button>
+        </div>
+        <div class="row">
+            <label for="new-names">New name(s)</label>
+            <input id="new-names" autocomplete="off" placeholder="অমল, কমল (comma between names)">
+            <button type="button" id="add-child">Add as children</button>
+            <button type="button" id="add-sibling">Add as brothers/sisters</button>
+        </div>
+        <div class="row">
+            <button type="button" id="move-back">← Move earlier</button>
+            <button type="button" id="move-on">Move later →</button>
+            <button type="button" id="remove">Delete</button>
+        </div>
+    </div>
+</form>
+
+<div id="sheet"></div>
+
+<!-- FAMILY DATA: edit with the "Edit names" button on the page, then "Save file". -->
+<script type="text/plain" id="family-data">
+হরেন সেন
+  নরেন সেন ও কমলা সেন
+    বিমল ও রীতা
+      অমিত ও পায়েল
+        ঈশান
+        তিতলি
+      মৌসুমী ও রাজীব
+        ঋক
+      সুমন
+    শেফালি ও অনিল
+      দেবু ও টিনা
+        পাপাই
+        মিঠি
+      রিঙ্কু ও প্রদীপ
+        তানিয়া
+    কমল ও মিনতি
+      সৌরভ ও ঈপ্সিতা
+        আয়ুষ
+      পল্লবী ও কুণাল
+        রিয়া
+        রনি
+    জবা ও সমীর
+      কৌস্তভ
+      মধুরিমা ও অর্ক
+        নীল
+    অমল ও ছবি
+      রূপম ও সঞ্চিতা
+        দিয়া
+        দীপ
+      ঝুমা
+</script>
+
+<script>
+"use strict";
+
+const pristine = document.documentElement.outerHTML;   // untouched page, used by "Save file"
+
+const $ = (id) => document.getElementById(id);
+const viewport = $("viewport");
+const tree = $("tree");
+
+/* ---------- Build the tree from the text data ---------- */
+function parseFamily(text) {
+    const root = { children: [] };
+    const stack = [root];                       // stack[depth] = current parent
+    for (const line of text.split("\n")) {
+        if (!line.trim()) continue;
+        const depth = Math.floor(line.match(/^ */)[0].length / 2);
+        const node = { name: line.trim(), children: [] };
+        const level = Math.min(depth, stack.length - 1);
+        stack[level].children.push(node);
+        stack.length = level + 1;
+        stack.push(node);
+    }
+    return root.children;
+}
+
+/* Edits are kept in this browser; a newly published page starts with its own fresh copy */
+const originalText = $("family-data").textContent;
+const STORE = "familyTree:" + [...originalText.trim()].reduce((h, c) => (h * 31 + c.codePointAt(0)) | 0, 7);
+function readStore() {
+    try { return localStorage.getItem(STORE); } catch { return null; }
+}
+let stored = true;
+function store() {
+    try { localStorage.setItem(STORE, toText(family)); stored = true; } catch { stored = false; }
+}
+const saved = readStore();
+const family = parseFamily(saved && saved.trim() ? saved : originalText);
+let people = [];
+let nodeOf = new Map();                         // button -> data
+let selected = null;
+let editing = false;
+
+/* In every entry the first name is the direct descendant; from "ও" onwards is the spouse */
+const SPOUSE = "#9d174d";
+function splitName(text) {
+    const m = text.match(/(^| )ও( |$)/);
+    const cut = m ? m.index + m[1].length : text.length;
+    return [text.slice(0, cut), text.slice(cut)];
+}
+
+/* Colour the lines of a (possibly wrapped) name for the printouts */
+function paint(lines, escape) {
+    let married = false;
+    return lines.map((line) => {
+        const [own, spouse] = married ? ["", line] : splitName(line);
+        married = married || Boolean(spouse);
+        return (own ? `<tspan fill="#000" font-weight="700">${escape(own)}</tspan>` : "") +
+               (spouse ? `<tspan fill="${SPOUSE}" font-weight="400">${escape(spouse)}</tspan>` : "");
+    });
+}
+
+function renderList(nodes) {
+    const ul = document.createElement("ul");
+    for (const node of nodes) {
+        const li = document.createElement("li");
+        const card = document.createElement("span");
+        card.className = "card";
+
+        const person = document.createElement("button");
+        person.type = "button";
+        person.className = "person";
+        splitName(node.name).forEach((part, i) => {
+            if (!part) return;
+            const span = document.createElement("span");
+            span.className = i ? "spouse" : "own";
+            span.textContent = part;
+            person.append(span);
+        });
+        nodeOf.set(person, node);
+        card.append(person);
+        li.append(card);
+
+        if (node.children.length) {
+            const toggle = document.createElement("button");
+            toggle.type = "button";
+            toggle.className = "toggle";
+            toggle.dataset.count = node.children.length;
+            card.append(toggle);
+            li.append(renderList(node.children));
+            setCollapsed(li, Boolean(node.collapsed));
+        }
+        ul.append(li);
+    }
+    return ul;
+}
+
+function setCollapsed(li, collapsed) {
+    li.classList.toggle("collapsed", collapsed);
+    const person = li.querySelector(":scope > .card > .person");
+    const toggle = li.querySelector(":scope > .card > .toggle");
+    if (nodeOf.has(person)) nodeOf.get(person).collapsed = collapsed;
+    if (!toggle) return;
+    toggle.textContent = collapsed ? "+" + toggle.dataset.count : "−";
+    toggle.setAttribute("aria-expanded", String(!collapsed));
+    toggle.setAttribute("aria-label", collapsed ? "Show children" : "Hide children");
+}
+
+function render() {
+    nodeOf = new Map();
+    tree.replaceChildren(renderList(family));
+    people = [...tree.querySelectorAll(".person")];
+}
+render();
+
+/* ---------- Highlighting: hover to preview, click or tap to pin ---------- */
+let pinned = null;
+
+function highlight(person) {
+    people.forEach((p) => p.classList.remove("self", "up", "down"));
+    if (!person) return;
+    const li = person.closest("li");
+    person.classList.add("self");
+    li.querySelectorAll(":scope > ul .person").forEach((p) => p.classList.add("down"));
+    for (let up = li.parentElement.closest("li"); up; up = up.parentElement.closest("li")) {
+        up.querySelector(".person").classList.add("up");
+    }
+}
+
+tree.addEventListener("pointerover", (e) => {
+    const person = e.target.closest(".person");
+    if (person && e.pointerType === "mouse") highlight(person);
+});
+tree.addEventListener("pointerout", (e) => {
+    if (e.target.closest(".person") && e.pointerType === "mouse") highlight(pinned);
+});
+tree.addEventListener("click", (e) => {
+    const toggle = e.target.closest(".toggle");
+    if (toggle) {
+        const li = toggle.closest("li");
+        keepInPlace(toggle, () => setCollapsed(li, !li.classList.contains("collapsed")));
+        return;
+    }
+    const person = e.target.closest(".person");
+    pinned = person === pinned && !editing ? null : person;
+    highlight(pinned);
+    if (editing && person) select(nodeOf.get(person));
+});
+
+/* Keep the clicked item still while the layout around it changes */
+function keepInPlace(element, change) {
+    const before = element.getBoundingClientRect();
+    change();
+    const after = element.getBoundingClientRect();
+    viewport.scrollBy(after.left - before.left, after.top - before.top);
+}
+
+function centerOn(element, block = "center") {
+    element.scrollIntoView({ block, inline: "center" });
+}
+const centerRoot = () => centerOn(people[0], "start");
+
+/* ---------- Search ---------- */
+let matches = [];
+let index = 0;
+const normalize = (s) => s.normalize("NFC").toLowerCase().trim();
+
+function showMatch() {
+    people.forEach((p) => p.classList.remove("current"));
+    const person = matches[index];
+    for (let li = person.closest("li").parentElement.closest("li"); li; li = li.parentElement.closest("li")) {
+        setCollapsed(li, false);
+    }
+    person.classList.add("current");
+    pinned = person;
+    highlight(person);
+    centerOn(person);
+    $("status").textContent = `${index + 1} / ${matches.length}`;
+}
+
+$("search").addEventListener("input", (e) => {
+    const query = normalize(e.target.value);
+    people.forEach((p) => p.classList.remove("match", "current"));
+    matches = query ? people.filter((p) => normalize(p.textContent).includes(query)) : [];
+    matches.forEach((p) => p.classList.add("match"));
+    index = 0;
+    pinned = null;
+    highlight(null);
+    $("status").textContent = query && !matches.length ? "পাওয়া যায়নি" : "";
+    if (matches.length) showMatch();
+});
+
+$("search").addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" || !matches.length) return;
+    index = (index + (e.shiftKey ? -1 : 1) + matches.length) % matches.length;
+    showMatch();
+});
+
+/* ---------- Zoom ---------- */
+let zoom = 1;
+
+function setZoom(value) {
+    const next = Math.min(2, Math.max(0.1, value));
+    const midX = (viewport.scrollLeft + viewport.clientWidth / 2) / zoom;
+    const midY = (viewport.scrollTop + viewport.clientHeight / 2) / zoom;
+    zoom = next;
+    tree.style.zoom = zoom;
+    viewport.scrollLeft = midX * zoom - viewport.clientWidth / 2;
+    viewport.scrollTop = midY * zoom - viewport.clientHeight / 2;
+    $("zoom-reset").textContent = Math.round(zoom * 100) + "%";
+}
+
+$("zoom-in").onclick = () => setZoom(zoom * 1.2);
+$("zoom-out").onclick = () => setZoom(zoom / 1.2);
+$("zoom-reset").onclick = () => { setZoom(1); centerRoot(); };
+$("fit").onclick = () => {
+    tree.style.zoom = 1;
+    const fullWidth = tree.offsetWidth;
+    tree.style.zoom = zoom;
+    setZoom(Math.min(1, viewport.clientWidth / fullWidth));
+    centerRoot();
+};
+
+/* ---------- Other buttons ---------- */
+$("expand").onclick = () => {
+    tree.querySelectorAll("li.collapsed").forEach((li) => setCollapsed(li, false));
+    centerRoot();
+};
+$("view").onclick = () => {
+    const isList = viewport.classList.toggle("list");
+    $("view").textContent = isList ? "Tree view" : "List view";
+    viewport.scrollTo(0, 0);
+    if (!isList) centerRoot();
+};
+let printStyle = "chart";                       // "chart" or "leaf"
+const preparePrint = () => (printStyle === "leaf" ? buildLeafTree : buildSheet)();
+function printAs(style) {
+    printStyle = style;
+    preparePrint();
+    window.print();
+}
+$("print").onclick = () => printAs("chart");
+$("print-leaf").onclick = () => printAs("leaf");
+
+/* ---------- Editing ---------- */
+const history = [];
+let unsaved = false;
+
+function toText(nodes, depth = 0) {
+    return nodes.map((n) => "  ".repeat(depth) + n.name + "\n" + toText(n.children, depth + 1)).join("");
+}
+
+/* Find the list that holds a node, and its parent */
+function locate(target, list = family, parent = null) {
+    if (list.includes(target)) return { list, parent };
+    for (const n of list) {
+        const found = locate(target, n.children, n);
+        if (found) return found;
+    }
+    return null;
+}
+
+const clean = (s) => s.replace(/[<>]/g, "").replace(/\s+/g, " ").trim();
+const newNodes = () => $("new-names").value.split(/[,\n]/).map(clean).filter(Boolean)
+    .map((name) => ({ name, children: [] }));
+
+function select(node) {
+    selected = node;
+    $("fields").hidden = !node;
+    $("hint").hidden = Boolean(node);
+    if (!node) return;
+    const [own, spouse] = splitName(node.name);
+    $("name").value = own.trim();
+    $("spouse").value = spouse.replace(/^ও ?| ?ও$/g, "").trim();
+    const person = people.find((p) => nodeOf.get(p) === node);
+    pinned = person;
+    highlight(person);
+}
+
+function redraw(node) {
+    const { scrollLeft, scrollTop } = viewport;
+    render();
+    viewport.scrollTo(scrollLeft, scrollTop);
+    matches = [];
+    pinned = null;
+    $("search").value = $("status").textContent = "";
+    select(node);
+    if (pinned) pinned.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+
+function apply(change) {
+    const before = toText(family);
+    const next = change();
+    if (toText(family) === before) return;
+    history.push(before);
+    unsaved = true;
+    store();
+    $("undo").disabled = false;
+    redraw(next);
+}
+
+$("edit").onclick = () => setEditing(!editing);
+function setEditing(on) {
+    editing = on;
+    $("edit").setAttribute("aria-pressed", String(editing));
+    for (const id of ["editor", "undo", "save"]) $(id).hidden = !editing;
+    $("undo").disabled = !history.length;
+    select(editing && pinned ? nodeOf.get(pinned) : null);
+}
+
+$("editor").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const own = clean($("name").value);
+    const spouse = clean($("spouse").value).replace(/^ও | ও$/g, "");
+    const name = spouse && spouse !== "ও" ? `${own} ও ${spouse}` : own;
+    if (own) apply(() => { selected.name = name; return selected; });
+});
+
+function add(asChild) {
+    const added = newNodes();
+    if (!added.length) { $("new-names").focus(); return; }
+    const { list, parent } = locate(selected);
+    if (!asChild && !parent) { alert("Add children under the first ancestor instead."); return; }
+    apply(() => {
+        if (asChild) { selected.collapsed = false; selected.children.push(...added); }
+        else list.splice(list.indexOf(selected) + 1, 0, ...added);
+        return selected;
+    });
+    $("new-names").value = "";
+}
+$("add-child").onclick = () => add(true);
+$("add-sibling").onclick = () => add(false);
+$("new-names").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); add(true); }
+});
+
+function move(step) {
+    const { list } = locate(selected);
+    const from = list.indexOf(selected);
+    const to = from + step;
+    if (to < 0 || to >= list.length) return;
+    apply(() => { [list[from], list[to]] = [list[to], list[from]]; return selected; });
+}
+$("move-back").onclick = () => move(-1);
+$("move-on").onclick = () => move(1);
+
+$("remove").onclick = () => {
+    const { list, parent } = locate(selected);
+    if (!parent) { alert("The first ancestor cannot be deleted. You can rename it."); return; }
+    const extra = selected.children.length ? " and all descendants" : "";
+    if (!confirm(`Delete "${selected.name}"${extra}?`)) return;
+    apply(() => { list.splice(list.indexOf(selected), 1); return parent; });
+};
+
+$("undo").onclick = () => {
+    if (!history.length) return;
+    family.splice(0, family.length, ...parseFamily(history.pop()));
+    unsaved = true;
+    store();
+    $("undo").disabled = !history.length;
+    redraw(null);
+};
+
+$("save").onclick = () => {
+    const copy = new DOMParser().parseFromString(pristine, "text/html");
+    copy.getElementById("family-data").textContent = "\n" + toText(family);
+    const blob = new Blob(["<!DOCTYPE html>\n" + copy.documentElement.outerHTML], { type: "text/html" });
+    download(blob, decodeURIComponent(location.pathname.split("/").pop()) || "index.html");
+    unsaved = false;
+};
+
+window.addEventListener("beforeunload", (e) => { if (unsaved && !stored) e.preventDefault(); });
+
+/* ---------- Backup, restore, clear ---------- */
+function download(blob, name) {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = name;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+}
+function stamp() {
+    const d = new Date(), two = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}`;
+}
+const say = (text) => { $("message").textContent = text; };
+
+$("backup").onclick = () => {
+    const strip = (nodes) => nodes.map((n) => ({ name: n.name, children: strip(n.children) }));
+    const data = { app: "family-tree", version: 1, saved: new Date().toISOString(), family: strip(family) };
+    const name = `family-tree-backup-${stamp()}.json`;
+    download(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }), name);
+    unsaved = false;
+    say("Backup downloaded: " + name);
+};
+
+/* Check a backup completely before it replaces anything */
+function readBackup(text) {
+    const data = JSON.parse(text.replace(/^\uFEFF/, ""));
+    if (data?.app !== "family-tree" || !Array.isArray(data.family) || !data.family.length) throw new Error("format");
+    let count = 0;
+    const check = (nodes, depth) => nodes.map((n) => {
+        const name = typeof n?.name === "string" ? clean(n.name) : "";
+        if (!name || !Array.isArray(n.children) || depth > 40 || ++count > 5000) throw new Error("format");
+        return { name, children: check(n.children, depth + 1) };
+    });
+    return check(data.family, 0);
+}
+
+function replaceFamily(nodes) {
+    apply(() => { family.splice(0, family.length, ...nodes); return null; });
+    centerRoot();
+}
+
+$("restore").onclick = () => $("restore-file").click();
+$("restore-file").onchange = async (e) => {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    let nodes;
+    try { nodes = readBackup(await file.text()); }
+    catch { alert("This is not a valid family tree backup file. Nothing was changed."); return; }
+    if (!confirm(`Replace the tree on screen with the backup "${file.name}"?`)) return;
+    replaceFamily(nodes);
+    say("Showing backup: " + file.name);
+};
+
+$("clear").onclick = () => {
+    if (!confirm("Clear all names and start a new tree?\nDownload a backup first if you want to keep the current one.")) return;
+    replaceFamily([{ name: "প্রথম পূর্বপুরুষ", children: [] }]);
+    setEditing(true);
+    select(family[0]);
+    say("Cleared. Rename the first ancestor, then add children.");
+};
+
+$("original").onclick = () => {
+    if (!confirm("Replace the tree on screen with the original published tree?")) return;
+    replaceFamily(parseFamily(originalText));
+    say("Showing the original tree.");
+};
+
+/* ---------- PDF download: the browser draws the page (so Bengali is shaped correctly) ---------- */
+function makePdf(jpeg, pxW, pxH) {
+    const mm = 72 / 25.4, pageW = 420 * mm, pageH = 297 * mm, w = 404 * mm, h = 279 * mm;
+    const encoder = new TextEncoder();
+    const parts = [], offsets = [];
+    let length = 0;
+    const push = (chunk) => {
+        const bytes = typeof chunk === "string" ? encoder.encode(chunk) : chunk;
+        parts.push(bytes);
+        length += bytes.length;
+    };
+    const object = (body, stream) => {
+        offsets.push(length);
+        push(`${offsets.length} 0 obj\n${body}\n`);
+        if (stream) { push("stream\n"); push(stream); push("\nendstream\n"); }
+        push("endobj\n");
+    };
+    const draw = `q ${w} 0 0 ${h} ${(pageW - w) / 2} ${(pageH - h) / 2} cm /Im Do Q`;
+    push("%PDF-1.4\n");
+    object("<< /Type /Catalog /Pages 2 0 R >>");
+    object("<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+    object(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageW} ${pageH}] /Resources << /XObject << /Im 4 0 R >> >> /Contents 5 0 R >>`);
+    object(`<< /Type /XObject /Subtype /Image /Width ${pxW} /Height ${pxH} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>`, jpeg);
+    object(`<< /Length ${draw.length} >>`, draw);
+    const table = length;
+    push(`xref\n0 ${offsets.length + 1}\n0000000000 65535 f \n`);
+    offsets.forEach((o) => push(String(o).padStart(10, "0") + " 00000 n \n"));
+    push(`trailer\n<< /Size ${offsets.length + 1} /Root 1 0 R >>\nstartxref\n${table}\n%%EOF`);
+    return new Blob(parts, { type: "application/pdf" });
+}
+
+async function downloadPdf(style, button) {
+    button.disabled = true;
+    say("Preparing PDF…");
+    try {
+        await document.fonts.ready;
+        (style === "leaf" ? buildLeafTree : buildSheet)();
+        const PX = 9;                                      // pixels per millimetre (about 230 dpi)
+        const width = 404 * PX, height = 279 * PX;
+        const svg = $("sheet").querySelector("svg").cloneNode(true);
+        svg.setAttribute("width", width);
+        svg.setAttribute("height", height);
+        const image = new Image();
+        image.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(new XMLSerializer().serializeToString(svg));
+        await image.decode();
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const pen = canvas.getContext("2d");
+        pen.fillStyle = "#fff";
+        pen.fillRect(0, 0, width, height);
+        pen.drawImage(image, 0, 0, width, height);
+        const base64 = canvas.toDataURL("image/jpeg", 0.92).split(",")[1];
+        if (!base64) throw new Error("canvas");
+        const jpeg = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+        const name = `family-${style === "leaf" ? "leaf-tree" : "tree"}-A3-${stamp()}.pdf`;
+        download(makePdf(jpeg, width, height), name);
+        say("PDF downloaded: " + name);
+    } catch (error) {
+        console.error(error);
+        say("");
+        alert("The PDF could not be created in this browser. Use the Print button and choose \"Save as PDF\".");
+    } finally {
+        button.disabled = false;
+    }
+}
+$("pdf-chart").onclick = (e) => downloadPdf("chart", e.currentTarget);
+$("pdf-leaf").onclick = (e) => downloadPdf("leaf", e.currentTarget);
+
+/* ---------- A3 landscape printout: normal top-down tree, continued in lower rows ---------- */
+function buildSheet() {
+    const SIZE = 12, LINE = 14, DROP = 18, COL = 4, BAND = 18, WRAP = 58;
+    const PAGE_W = 404, PAGE_H = 279, LEFT = 18;
+    const font = getComputedStyle(document.body).fontFamily;
+    const pen = document.createElement("canvas").getContext("2d");
+    pen.font = `bold ${SIZE}px ${font}`;
+    const wide = (s) => pen.measureText(s).width;
+    const escape = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+
+    /* Narrow boxes: long names continue on the next line, "ও" stays with the name before it */
+    function wrap(name) {
+        const lines = [];
+        for (const word of name.split(" ")) {
+            const joined = lines.length ? `${lines.at(-1)} ${word}` : "";
+            if (lines.length && (word === "ও" || wide(joined) <= WRAP)) lines[lines.length - 1] = joined;
+            else lines.push(word);
+        }
+        return lines;
+    }
+
+    function shape(node, lines = wrap(node.name)) {
+        const item = {
+            lines,
+            w: Math.max(...lines.map(wide)) + 8,
+            h: lines.length * LINE + 6,
+            kids: node.children.map((child) => shape(child)),
+        };
+        item.kidSpan = item.kids.reduce((sum, k) => sum + k.span + COL, -COL);
+        item.span = Math.max(item.w, item.kidSpan);
+        return item;
+    }
+
+    const elders = [];
+    let list = family;
+    while (list.length === 1) { elders.push(shape(list[0], [list[0].name])); list = list[0].children; }
+    const branches = list.map((node) => shape(node));
+
+    /* Height of each generation inside a group of families */
+    function generations(items, depth = 0, heights = []) {
+        for (const item of items) {
+            heights[depth] = Math.max(heights[depth] || 0, item.h);
+            generations(item.kids, depth + 1, heights);
+        }
+        return heights;
+    }
+    const span = (items) => items.reduce((sum, b) => sum + b.span + COL * 3, 0);
+    const depthOf = (items) => generations(items).reduce((sum, h) => sum + h + DROP, 0);
+    const elderHeight = elders.reduce((sum, e) => sum + e.h + 10, 0);
+
+    /* Keep family order and divide the families into n rows of similar width */
+    function divide(n) {
+        const fits = (limit) => {
+            const rows = [[]];
+            for (const b of branches) {
+                if (rows.at(-1).length && span([...rows.at(-1), b]) > limit) rows.push([]);
+                rows.at(-1).push(b);
+            }
+            return rows;
+        };
+        let low = 0, high = span(branches);
+        while (high - low > 1) {
+            const half = (low + high) / 2;
+            if (fits(half).length > n) low = half; else high = half;
+        }
+        return fits(high);
+    }
+
+    /* Choose the number of rows that gives the largest print on the page */
+    let best;
+    for (let n = 1; n <= Math.max(1, Math.min(5, branches.length)); n++) {
+        const rows = divide(n).filter((row) => row.length);
+        const width = LEFT + Math.max(0, ...rows.map(span), ...elders.map((e) => e.w));
+        const height = elderHeight + rows.reduce((sum, row) => sum + BAND + depthOf(row), 0);
+        const scale = Math.min(0.4, PAGE_W / width, PAGE_H / height);
+        if (!best || scale > best.scale) best = { rows, width, height, scale };
+    }
+    const { rows } = best;
+    const width = Math.max(best.width, PAGE_W / best.scale);
+    const height = Math.max(best.height, PAGE_H / best.scale);
+    const extra = (height - best.height) / (rows.length || 1);     // share out spare height
+
+    let lines = "", boxes = "";
+    function box(item, cx, y) {
+        boxes += `<rect x="${cx - item.w / 2}" y="${y}" width="${item.w}" height="${item.h}" rx="4"/>`;
+        paint(item.lines, escape).forEach((line, i) => {
+            boxes += `<text x="${cx}" y="${y + 14 + i * LINE}" text-anchor="middle">${line}</text>`;
+        });
+    }
+
+    function draw(item, x, depth, tops, spread) {
+        const cx = x + item.span * spread / 2;
+        box(item, cx, tops[depth]);
+        let childX = cx - (item.kidSpan * spread) / 2;
+        const bend = tops[depth + 1] - DROP / 2;
+        for (const kid of item.kids) {
+            const kx = childX + kid.span * spread / 2;
+            lines += `M${cx} ${tops[depth] + item.h}V${bend}H${kx}V${tops[depth + 1]}`;
+            draw(kid, childX, depth + 1, tops, spread);
+            childX += (kid.span + COL) * spread;
+        }
+        return cx;
+    }
+
+    /* Elders at the top centre */
+    const mid = width / 2;
+    let y = 1;
+    elders.forEach((elder, i) => {
+        box(elder, mid, y);
+        y += elder.h;
+        if (i < elders.length - 1) { lines += `M${mid} ${y}v10`; y += 10; }
+    });
+
+    /* Rows of families, all joined to one trunk line on the left */
+    const buses = [];
+    let furthest = mid;
+    rows.forEach((row, r) => {
+        const bus = y + BAND / 2 + 2;
+        const tops = [y + BAND + 2];
+        const heights = generations(row);
+        const stretch = Math.min(40, extra / heights.length);      // use spare height, within reason
+        heights.forEach((h, d) => { tops[d + 1] = tops[d] + h + DROP + stretch; });
+        const spread = Math.min(1.25, (width - LEFT) / span(row));  // widen gently to use the page
+        let x = LEFT + (width - LEFT - span(row) * spread) / 2;
+        const joined = rows.length > 1;                     // the left trunk is only needed for several rows
+        let begin = joined ? 4 : mid;
+        let end = r ? 4 : mid;
+        for (const b of row) {
+            const cx = draw(b, x + COL * spread, 0, tops, spread);
+            lines += `M${cx} ${bus}V${tops[0]}`;
+            end = Math.max(end, cx);
+            begin = Math.min(begin, cx);
+            x += (b.span + COL * 3) * spread;
+        }
+        lines += `M${begin} ${bus}H${r ? end : Math.max(end, furthest)}`;
+        buses.push(bus);
+        y = tops[heights.length] - DROP;
+    });
+    if (elders.length && rows.length) lines += `M${mid} ${elderHeight - 9}V${buses[0]}`;
+    if (buses.length > 1) lines += `M4 ${buses[0]}V${buses.at(-1)}`;
+
+    $("sheet").innerHTML =
+        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width + 2} ${height + 2}" font-family='${font.replace(/'/g, "")}' font-size="${SIZE}">` +
+        `<text x="4" y="30" font-size="26" font-weight="bold">বংশ তালিকা</text>` +
+        `<text x="4" y="52"><tspan font-weight="700">মোটা কালো: বংশধর</tspan><tspan x="4" dy="17" fill="${SPOUSE}">রঙিন (ও-র পরে): স্বামী/স্ত্রী</tspan></text>` +
+        `<g transform="translate(0 ${Math.max(0, (height - y) / 2)})"><path d="${lines}" fill="none" stroke="#555" stroke-width="0.9"/>` +
+        `<g fill="#fff" stroke="#888" stroke-width="0.8">${boxes.replace(/<text /g, '<text fill="#000" stroke="none" ')}</g></g></svg>`;
+}
+window.addEventListener("beforeprint", preparePrint);
+window.addEventListener("afterprint", () => { printStyle = "chart"; });
+
+/* ---------- A3 landscape "leaf tree": elders in the trunk, youngest members as leaves ---------- */
+function buildLeafTree() {
+    const W = 1600, H = 1130, CX = W / 2, CY = 820;
+    const tips = (nodes) => nodes.reduce((s, n) => s + (n.children.length ? tips(n.children) : 1), 0);
+    const tipCount = tips(family);                                   // small families get a smaller, closer tree
+    const REACH = Math.min(710, Math.max(340, 240 + tipCount * 6));
+    const HALF = REACH === 710 ? 730 : Math.max(520, REACH + 150);
+    const TOP = REACH === 710 ? 35 : CY - REACH - 130;
+    const FROM = tipCount < 10 ? 25 : -9, TO = tipCount < 10 ? 155 : 189;                                      // spread of the crown, in degrees
+    const font = getComputedStyle(document.body).fontFamily;
+    const pen = document.createElement("canvas").getContext("2d");
+    const wide = (s, size) => { pen.font = `bold ${size}px ${font}`; return pen.measureText(s).width; };
+    const escape = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+
+    const elders = [];
+    let list = family;
+    while (list.length === 1 && list[0].children.length) { elders.push(list[0]); list = list[0].children; }
+
+    const depthOf = (nodes) => Math.max(0, ...nodes.map((n) => 1 + depthOf(n.children)));
+    const levels = depthOf(list);
+    const preset = { 1: [0.7], 2: [0.4, 0.8], 3: [0.3, 0.6, 0.9], 4: [0.25, 0.47, 0.72, 0.95], 5: [0.22, 0.42, 0.66, 0.87, 1] };
+    const radius = (d) => REACH * (preset[levels]?.[d] ?? 0.2 + 0.8 * d / Math.max(1, levels - 1));
+
+    /* Each leaf gets the same length of arc, so leaves near the centre get a wider angle */
+    function weigh(node, d) {
+        const kids = node.children.map((c) => weigh(c, d + 1));
+        const own = REACH / radius(d);
+        const used = kids.reduce((s, k) => s + k.weight, 0);
+        const weight = Math.max(used, own * (kids.length ? 1.25 : 1));   // room for the name itself
+        const count = kids.length ? kids.reduce((s, k) => s + k.count, 0) : 1;
+        return { name: node.name, d, kids, used, weight, count };
+    }
+    const branches = list.map((n) => weigh(n, 0));
+    const GAP = 0.8;                                                // breathing space between main branches
+    const sum = branches.reduce((s, b) => s + b.weight + GAP, 0);
+    const unit = (TO - FROM) / (sum || 1);
+
+    const at = (r, deg) => {
+        const a = deg * Math.PI / 180;
+        return [CX + r * Math.cos(a) * 1.02, CY - r * Math.sin(a)];
+    };
+    const point = (p) => p.map((v) => v.toFixed(1)).join(" ");
+
+    let foliage = "", wood = "", labels = "";
+
+    function limb(r1, a1, r2, a2, count) {
+        const bend = (r1 + r2) / 2;
+        const thick = Math.min(34, 1.2 + Math.sqrt(count) * 3.4);
+        wood += `<path d="M${point(at(r1, a1))}C${point(at(bend, a1))} ${point(at(bend, a2))} ${point(at(r2, a2))}" stroke-width="${thick}"/>`;
+    }
+
+    /* Branches are listed left to right, so angles run downwards from TO */
+    function grow(item, start, parentR, parentA) {
+        const angle = start - item.weight * unit / 2;
+        const r = radius(item.d);
+        limb(parentR, parentA ?? angle * 0.5 + 45, r, angle, item.count);
+        const [x, y] = at(r, angle);
+        const [ox, oy] = at(r + 100, angle);
+        let turn = Math.atan2(oy - y, ox - x) * 180 / Math.PI;
+        const flip = Math.cos(turn * Math.PI / 180) < -0.001;      // keep names the right way up
+        if (flip) turn += 180;
+        const place = `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${turn.toFixed(1)})`;
+
+        if (!item.kids.length) {                                    // a leaf
+            const length = wide(item.name, 12) + 30;
+            const s = flip ? -1 : 1;
+            const tone = ["#cdeaa8", "#b7e08f", "#dcefb0"][Math.round(x + y) % 3];
+            labels += `<g transform="${place}"><path class="leaf" fill="${tone}" stroke="#4d7c2a" stroke-width="0.9" ` +
+                `d="M0 0C${s * length * 0.18} -13 ${s * length * 0.78} -12 ${s * length} 0C${s * length * 0.78} 12 ${s * length * 0.18} 13 0 0Z"/>` +
+                `<text x="${s * length / 2}" y="4" font-size="12">${paint([item.name], escape)[0]}</text></g>`;
+        } else {                                                    // a family on a branch
+            foliage += `<circle cx="${x}" cy="${y}" r="${34 + Math.sqrt(item.count) * 17}"/>`;
+            const lines = wide(item.name, 12) > 92 ? item.name.split(/(?<= ও) /) : [item.name];
+            const w = Math.max(...lines.map((l) => wide(l, 12))) + 12;
+            const h = lines.length * 13 + 5;
+            labels += `<g transform="${place}"><rect class="knot" x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" rx="8" fill="#fff6e2" stroke="#7a4a21" stroke-width="1.2"/>` +
+                paint(lines, escape).map((l, i) => `<text y="${-h / 2 + 13 + i * 13}" font-size="12">${l}</text>`).join("") + "</g>";
+            let next = start - (item.weight - item.used) * unit / 2;
+            for (const kid of item.kids) { grow(kid, next, r, angle); next -= kid.weight * unit; }
+        }
+    }
+    let next = TO;
+    for (const b of branches) {
+        next -= GAP * unit / 2;
+        grow(b, next, 0, null);
+        next -= (b.weight + GAP / 2) * unit;
+    }
+
+    /* Trunk and roots, with the eldest at the bottom */
+    const base = H - 28;
+    const trunk =
+        `<path fill="#8a5a2e" d="M${CX - 55} ${CY - 25}C${CX - 80} ${CY + 90} ${CX - 118} ${base - 90} ${CX - 135} ${base - 40}` +
+        `Q${CX - 175} ${base - 5} ${CX - 290} ${base + 12}Q${CX - 150} ${base + 4} ${CX - 80} ${base - 8}` +
+        `Q${CX - 70} ${base + 12} ${CX - 105} ${base + 24}Q${CX - 20} ${base + 12} ${CX} ${base - 8}` +
+        `Q${CX + 25} ${base + 14} ${CX + 110} ${base + 24}Q${CX + 70} ${base + 6} ${CX + 82} ${base - 10}` +
+        `Q${CX + 160} ${base + 4} ${CX + 290} ${base + 12}Q${CX + 175} ${base - 5} ${CX + 135} ${base - 40}` +
+        `C${CX + 118} ${base - 90} ${CX + 80} ${CY + 90} ${CX + 55} ${CY - 25}Z"/>`;
+    const room = base - 25 - CY;
+    const step = Math.min(66, room / Math.max(1, elders.length));
+    let names = "";
+    elders.forEach((elder, i) => {
+        const y = CY + 8 + (elders.length - 1 - i) * step;
+        const w = wide(elder.name, 15) + 24;
+        names += `<rect x="${CX - w / 2}" y="${y}" width="${w}" height="28" rx="14" fill="#fff6e2" stroke="#5c3714" stroke-width="1.5"/>` +
+                 `<text x="${CX}" y="${y + 19}" font-size="15">${paint([elder.name], escape)[0]}</text>`;
+    });
+
+    $("sheet").innerHTML =
+        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${CX - HALF} ${TOP} ${HALF * 2} ${H - TOP}" font-family='${font.replace(/'/g, "")}' text-anchor="middle">` +
+        `<g fill="#e9f5da">${foliage}</g>` +
+        `<path d="M${CX - HALF + 30} ${H - 12}Q${CX} ${H - 40} ${CX + HALF - 30} ${H - 12}" fill="none" stroke="#7fae55" stroke-width="5" stroke-linecap="round"/>` +
+        `<g fill="none" stroke="#8a5a2e" stroke-linecap="round">${wood}</g>${trunk}` +
+        `<g fill="#111">${labels}${names}` +
+        `<text x="${CX - HALF + 40}" y="${H - 80}" font-size="40" font-weight="bold" text-anchor="start" fill="#3f6b22">বংশ বৃক্ষ</text>` +
+        `<text x="${CX - HALF + 40}" y="${H - 50}" font-size="14" text-anchor="start" font-weight="700">মোটা কালো: বংশধর</text>` +
+        `<text x="${CX - HALF + 40}" y="${H - 28}" font-size="14" text-anchor="start" fill="${SPOUSE}">রঙিন (ও-র পরে): স্বামী/স্ত্রী</text></g></svg>`;
+}
+
+/* ---------- Drag to pan (mouse; touch scrolls natively) ---------- */
+let drag = null;
+viewport.addEventListener("pointerdown", (e) => {
+    if (e.pointerType !== "mouse" || e.button !== 0 || e.target.closest("button")) return;
+    drag = { x: e.clientX, y: e.clientY, left: viewport.scrollLeft, top: viewport.scrollTop };
+    viewport.setPointerCapture(e.pointerId);
+    viewport.classList.add("dragging");
+});
+viewport.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    viewport.scrollLeft = drag.left - (e.clientX - drag.x);
+    viewport.scrollTop = drag.top - (e.clientY - drag.y);
+});
+for (const type of ["pointerup", "pointercancel"]) {
+    viewport.addEventListener(type, () => { drag = null; viewport.classList.remove("dragging"); });
+}
+
+window.addEventListener("load", centerRoot);
+</script>
+</body>
+</html>
